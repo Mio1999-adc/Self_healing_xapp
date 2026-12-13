@@ -16,16 +16,20 @@ RELATIONS=('dependency','communication','resource')
 class TemporalRelationalModel(nn.Module):
     def __init__(self, feature_dims, hidden_dim=32, num_failure_classes=6, graph_depth=2,
                  dropout=0.0, use_temporal=True, use_graph=True, use_edge_weights=True,
-                 disabled_relations=()):
+                 disabled_relations=(), temporal_depth=1, window_length=None, residual=True, enabled_heads=('anomaly','failure','rca')):
         super().__init__()
         if not feature_dims or any(t not in NODE_TYPES or not isinstance(d,int) or d<=0 for t,d in feature_dims.items()):raise ValueError('Invalid node feature dimensions')
         if hidden_dim<1 or graph_depth<0 or num_failure_classes<2:raise ValueError('Invalid model dimensions')
         if set(disabled_relations)-set(RELATIONS):raise ValueError('Unknown relation')
+        if not isinstance(temporal_depth,int) or temporal_depth<1 or (window_length is not None and (not isinstance(window_length,int) or window_length<1)):raise ValueError('Invalid temporal configuration')
         self.feature_dims=dict(feature_dims);self.hidden_dim=hidden_dim
         self.use_temporal=use_temporal;self.use_graph=use_graph;self.use_edge_weights=use_edge_weights
-        self.disabled_relations=frozenset(disabled_relations)
+        if not enabled_heads or set(enabled_heads)-{'anomaly','failure','rca'}:raise ValueError('Invalid prediction heads')
+        self.enabled_heads=frozenset(enabled_heads)
+        self.disabled_relations=frozenset(disabled_relations);self.window_length=window_length;self.residual=residual
         self.encoders=nn.ModuleDict({t:nn.Linear(d*2+1,hidden_dim) for t,d in feature_dims.items()})
         self.temporal=nn.ModuleDict({t:nn.GRUCell(hidden_dim,hidden_dim) for t in feature_dims})
+        self.temporal_extra=nn.ModuleList(nn.ModuleDict({t:nn.GRUCell(hidden_dim,hidden_dim) for t in feature_dims}) for _ in range(temporal_depth-1))
         self.self_layers=nn.ModuleList(nn.Linear(hidden_dim,hidden_dim) for _ in range(graph_depth))
         self.relation_layers=nn.ModuleList(nn.ModuleDict({r:nn.Linear(hidden_dim,hidden_dim,bias=False) for r in RELATIONS}) for _ in range(graph_depth))
         self.norms=nn.ModuleList(nn.LayerNorm(hidden_dim) for _ in range(graph_depth));self.dropout=nn.Dropout(dropout)
@@ -33,6 +37,7 @@ class TemporalRelationalModel(nn.Module):
 
     def forward(self, snapshots):
         if not snapshots:raise ValueError('At least one snapshot is required')
+        if self.window_length is not None and len(snapshots)>self.window_length:raise ValueError('Temporal sequence exceeds configured window length')
         history={};last=None
         for step in snapshots:
             nodes=step['nodes'];encoded={}; identities={}
@@ -51,7 +56,12 @@ class TemporalRelationalModel(nn.Module):
                 for i,key in enumerate(keys):
                     old=history.get(key,projected.new_zeros(self.hidden_dim))
                     val=self.temporal[t](projected[i],old) if self.use_temporal else projected[i]
-                    val=torch.where(active[i],val,old);history[key]=val;values.append(val)
+                    val=torch.where(active[i],val,old);history[key]=val
+                    for layer, cells in enumerate(self.temporal_extra):
+                        layer_key=key+(layer+1,); old_layer=history.get(layer_key,projected.new_zeros(self.hidden_dim))
+                        next_val=cells[t](val,old_layer) if self.use_temporal else val
+                        val=torch.where(active[i],next_val,old_layer);history[layer_key]=val
+                    values.append(val)
                 encoded[t]=torch.stack(values) if values else projected.new_empty((0,self.hidden_dim))
                 identities[t]=keys
             last=(step,encoded,identities)
@@ -80,7 +90,7 @@ class TemporalRelationalModel(nn.Module):
                     live=(ns['active'][s].bool() & nd['active'][d].bool());weights=weights*live.to(weights.dtype)
                     msg=self.relation_layers[layer][rel](h[src][s])*weights[:,None]
                     totals[rel][dst]=totals[rel][dst].index_add(0,d,msg);denoms[rel][dst]=denoms[rel][dst].index_add(0,d,weights[:,None])
-                h={t:self.norms[layer](v+self.dropout(F.relu(self.self_layers[layer](v)+sum(totals[r][t]/denoms[r][t].clamp_min(1e-12) for r in RELATIONS)))) for t,v in h.items()}
+                h={t:self.norms[layer]((v if self.residual else torch.zeros_like(v))+self.dropout(F.relu(self.self_layers[layer](v)+sum(totals[r][t]/denoms[r][t].clamp_min(1e-12) for r in RELATIONS)))) for t,v in h.items()}
         out={}
         for t,rep in h.items():
             st=step['nodes'][t];candidate=st.get('candidate_mask',torch.zeros(len(rep),dtype=torch.bool,device=rep.device)).bool() & st['active'].bool()
@@ -88,6 +98,12 @@ class TemporalRelationalModel(nn.Module):
             out[t]={'anomaly_logits':self.anomaly(rep).squeeze(-1),'failure_logits':self.failure(rep),
                     'rca_logits':self.rca(rep).squeeze(-1),'candidate_mask':candidate,'batch':st['batch'].long(),
                     'identities':identities[t],'representation':rep}
+        if 'rca' not in self.enabled_heads:
+            for v in out.values():
+                v.pop('rca_logits')
+                if 'anomaly' not in self.enabled_heads:v.pop('anomaly_logits')
+                if 'failure' not in self.enabled_heads:v.pop('failure_logits')
+            return out
         # Normalization spans all node types within each graph, never across graphs.
         for t in out:out[t]['rca_probability']=torch.zeros_like(out[t]['rca_logits'])
         graphs=sorted({int(v) for x in out.values() for v in x['batch'].detach().cpu().tolist()})
@@ -100,4 +116,7 @@ class TemporalRelationalModel(nn.Module):
             probs=torch.softmax(torch.cat([z for _,_,z in selected]),dim=0);offset=0
             for t,idx,z in selected:
                 out[t]['rca_probability']=out[t]['rca_probability'].index_copy(0,idx,probs[offset:offset+len(z)]);offset+=len(z)
+        for v in out.values():
+            if 'anomaly' not in self.enabled_heads:v.pop('anomaly_logits')
+            if 'failure' not in self.enabled_heads:v.pop('failure_logits')
         return out

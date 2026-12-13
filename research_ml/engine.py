@@ -21,15 +21,20 @@ def training_step(model,optimizer,snapshots,labels,weights=(1.,1.,1.),clip_norm=
     return {k:(float(v.detach()) if isinstance(v,torch.Tensor) else v) for k,v in result.items()}
 
 
-def evaluate(model, batches, weights=(1., 1., 1.)):
+def evaluate(model, batches, weights=(1., 1., 1.), criterion=None, device=None):
     """Compute a validation loss without optimizer updates; reject empty data."""
+    if callable(weights):
+        if criterion is not None and device is None: device=criterion
+        criterion=weights;weights=(1.,1.,1.)
+    if device is not None:model.to(device)
     was_training = model.training
     model.eval()
     total = 0.; count = 0
     try:
         with torch.no_grad():
             for snapshots, labels in batches:
-                result = multitask_loss(model(snapshots), labels, weights, rca_graph_status=labels.get('__rca_graph_status__'))
+                if device is not None:snapshots,labels=_move(snapshots,device),_move(labels,device)
+                result = criterion(model(snapshots),labels) if criterion else multitask_loss(model(snapshots), labels, weights, rca_graph_status=labels.get('__rca_graph_status__'))
                 if not (result['anomaly_supported'] or result['failure_supported'] or result['rca_graphs']):
                     raise ValueError('No supervised task is available in validation batch')
                 if not torch.isfinite(result['loss']): raise ValueError('Nonfinite validation loss')
@@ -92,8 +97,50 @@ def save_checkpoint(path,model,optimizer,metadata):
         if os.path.exists(temp):os.unlink(temp)
 
 
-def load_checkpoint(path,model,optimizer,expected_manifest_sha256):
+def load_checkpoint(path,model,optimizer,expected_manifest_sha256,expected_model_config=None):
     obj=torch.load(path,map_location='cpu',weights_only=True)
     if obj['metadata'].get('manifest_sha256')!=expected_manifest_sha256:raise ValueError('Dataset release mismatch')
-    model.load_state_dict(obj['model']);optimizer.load_state_dict(obj['optimizer']);torch.set_rng_state(obj['torch_rng_state'])
+    if expected_model_config is not None and obj['metadata'].get('model_config') != expected_model_config:raise ValueError('Model configuration mismatch')
+    model.load_state_dict(obj['model'])
+    if optimizer is not None:optimizer.load_state_dict(obj['optimizer'])
+    torch.set_rng_state(obj['torch_rng_state'])
     return obj['metadata']
+
+
+def _move(value,device):
+    if torch.is_tensor(value):return value.to(device)
+    if isinstance(value,dict):return {k:_move(v,device) for k,v in value.items()}
+    if isinstance(value,list):return [_move(v,device) for v in value]
+    if isinstance(value,tuple):return tuple(_move(v,device) for v in value)
+    return value
+
+
+def train_epoch(model,loader,optimizer,criterion,device='cpu',clip_norm=1.):
+    """Low-level epoch primitive; formal training must use an accepted release."""
+    model.to(device);model.train();total=0.;count=0
+    for snapshots,labels in loader:
+        snapshots,labels=_move(snapshots,device),_move(labels,device)
+        optimizer.zero_grad(set_to_none=True);result=criterion(model(snapshots),labels)
+        if not (result['anomaly_supported'] or result['failure_supported'] or result['rca_graphs']):raise ValueError('No supervised task is available')
+        loss=result['loss']
+        if not torch.isfinite(loss):raise ValueError('Nonfinite loss')
+        loss.backward()
+        for p in model.parameters():
+            if p.grad is not None and not torch.isfinite(p.grad).all():raise ValueError('Nonfinite gradient')
+        if clip_norm is not None:torch.nn.utils.clip_grad_norm_(model.parameters(),clip_norm,error_if_nonfinite=True)
+        optimizer.step();total+=float(loss.detach());count+=1
+    if not count:raise ValueError('Empty training loader')
+    return {'mean_loss':total/count,'batches':count}
+
+
+def predict(model,loader,device='cpu'):
+    """Return structured detached CPU predictions, one dictionary per batch."""
+    was_training=model.training;model.to(device);model.eval();result=[]
+    try:
+        with torch.no_grad():
+            for item in loader:
+                snapshots=item[0] if isinstance(item,tuple) else item
+                out=model(_move(snapshots,device))
+                result.append({t:{k:(v.detach().cpu() if torch.is_tensor(v) else v) for k,v in fields.items()} for t,fields in out.items()})
+    finally:model.train(was_training)
+    return result

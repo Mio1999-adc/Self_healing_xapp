@@ -1,0 +1,6 @@
+# Install a compatible PyTorch build separately for the target CPU/CUDA runtime.
+# These packages are optional for unrelated models; avoid replacing PyTorch.
+numpy>=1.24
+scikit-learn>=1.2
+torch-geometric>=2.6,<3
+xgboost>=2,<4
