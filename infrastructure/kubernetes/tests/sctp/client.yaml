@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ric-network-client
+  namespace: ric-management
+  labels: {app: ric-network-client}
+spec:
+  containers:
+  - name: client
+    image: self-healing-kpi-monitor:local
+    imagePullPolicy: Never
+    command: ["python3", "-c", "import time; time.sleep(3600)"]
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {cpu: 100m, memory: 128Mi}

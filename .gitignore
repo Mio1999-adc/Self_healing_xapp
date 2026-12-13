@@ -1,0 +1,58 @@
+# Local datasets, derived releases, evidence and transfer archives
+datasets/
+results/
+.runtime/
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.deb
+*.pcap
+*.pcapng
+*.sqlite
+*.db
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.parquet
+*.log
+# Python, notebook and build products
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+build/
+dist/
+*.egg-info/
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*token*
+*secret*
+*credential*
+id_rsa*
+id_ed25519*
+# Independently cloned upstream repositories; pinned sources are documented
+/oran-sc-ric/
+/sim-e2-interface/
+/ric-app-ad-cell/
+/ric-app-kpimon-go/
+/ric-plt-xapp-frame-py/
+/srsRAN_Project/
+/srsRAN_4G/
+/third_party/
+# Runtime subscription journal and O-RAN specifications with separate terms
+/infrastructure/swarm/runtime/
+/self-healing-xapps/kpi-monitor/lib/asn1/e2sm-kpm-v4.00.asn
+/self-healing-xapps/kpi-monitor/lib/asn1/e2sm-rc-v5.00.asn
+/self-healing-xapps/kpi-monitor/lib/asn1/e2sm-v5.00.asn

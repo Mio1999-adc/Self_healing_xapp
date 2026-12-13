@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-sctp-probe
+  namespace: ric-management
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ric-sctp-probe}
+  template:
+    metadata:
+      labels: {app: ric-sctp-probe}
+    spec:
+      containers:
+      - name: probe
+        image: self-healing-kpi-monitor:local
+        imagePullPolicy: Never
+        command: ["python3", "-u", "-c"]
+        args:
+        - |
+          import socket, threading
+          def server(proto):
+              s=socket.socket(socket.AF_INET, socket.SOCK_STREAM, proto)
+              s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+              s.bind(('0.0.0.0', 9000 if proto == socket.IPPROTO_SCTP else 9002)); s.listen(8)
+              while True:
+                  c, _ = s.accept()
+                  data=c.recv(1024); c.sendall(data); c.close()
+          def udp_server():
+              s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+              s.bind(('0.0.0.0', 9001))
+              while True:
+                  data, addr = s.recvfrom(1024); s.sendto(data, addr)
+          threading.Thread(target=udp_server,daemon=True).start()
+          threading.Thread(target=server,args=(socket.IPPROTO_SCTP,),daemon=True).start()
+          server(0)
+        ports:
+        - {name: sctp, containerPort: 9000, protocol: SCTP}
+        - {name: tcp, containerPort: 9002, protocol: TCP}
+        - {name: udp, containerPort: 9001, protocol: UDP}
+        resources:
+          requests: {cpu: 20m, memory: 32Mi}
+          limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-sctp-probe
+  namespace: ric-management
+spec:
+  type: NodePort
+  selector: {app: ric-sctp-probe}
+  ports:
+  - {name: sctp, protocol: SCTP, port: 9000, targetPort: 9000, nodePort: 31421}
+  - {name: tcp, protocol: TCP, port: 9002, targetPort: 9002}
+  - {name: udp, protocol: UDP, port: 9001, targetPort: 9001}

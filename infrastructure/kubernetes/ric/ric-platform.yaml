@@ -1,0 +1,648 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ric-config
+  namespace: near-rt-ric
+data:
+  e2term.conf: 'nano=38000
+
+    loglevel=info
+
+    volume=log
+
+    #the key name of the environment holds the local ip address
+
+    #ip address of the E2T in the RMR
+
+    local-ip=10.107.0.10
+
+    #trace is start, stop
+
+    trace=stop
+
+    external-fqdn=e2t.com
+
+    #put pointer to the key that point to pod name
+
+    pod_name=POD_NAME
+
+    sctp-port=36421
+
+    '
+  e2mgr.yaml: "logging:\n  logLevel: debug\nhttp:\n  port: 3800\nrmr:\n  port: 3801\n\
+    \  maxMsgSize: 65536\nroutingManager:\n  baseUrl: http://10.107.0.15:12020/ric/v1/handles/\n\
+    notificationResponseBuffer: 100\nbigRedButtonTimeoutSec: 5\nmaxRnibConnectionAttempts:\
+    \ 3\nrnibRetryIntervalMs: 10\nkeepAliveResponseTimeoutMs: 4500\nkeepAliveDelayMs:\
+    \ 1500\ne2tInstanceDeletionTimeoutMs: 15000\ne2ResetTimeOutSec: 10\nglobalRicId:\n\
+    \  ricId: \"AACCE\"\n  mcc: \"001\"\n  mnc: \"01\"\nrnibWriter:\n  stateChangeMessageChannel:\
+    \ RAN_CONNECTION_STATUS_CHANGE\n  ranManipulationMessageChannel: RAN_MANIPULATION"
+  submgr.yaml: "\"local\":\n  \"host\": \"10.107.0.13:8080\"\n\"logger\":\n  \"level\"\
+    : 1\n\"rmr\":\n  \"protPort\" : \"tcp:4560\"\n  \"maxSize\": 8192\n  \"numWorkers\"\
+    : 1\n\"rtmgr\":\n  \"hostAddr\": \"10.107.0.15\"\n  \"port\"    : \"12020\"\n\
+    \  \"baseUrl\" : \"/ric/v1\"\n\"db\":\n  \"sessionNamespace\": \"XMSession\"\n\
+    \  \"host\": \"10.107.0.12:6379\"\n  \"prot\": \"tcp\"\n  \"maxIdle\": 80\n  \"\
+    maxActive\": 12000\n\"controls\":\n  \"e2tSubReqTimeout_ms\": 2000\n  \"e2tSubDelReqTime_ms\"\
+    : 2000\n  \"e2tRecvMsgTimeout_ms\": 2000\n  \"e2tMaxSubReqTryCount\": 2\n  \"\
+    e2tMaxSubDelReqTryCount\": 2\n  \"checkE2State\": \"true\"\n  \"readSubsFromDb\"\
+    : \"true\"\n  \"dbTryCount\": 200\n  \"dbRetryForever\": \"true\"\n  \"checkE2IEOrder\"\
+    : 1\n"
+  appmgr.yaml: "\"helm\":\n  #\"host\": \"192.168.0.12:31807\"\n  #\"repo\": \"http://192.168.0.6/charts\"\
+    \n  #\"repo-name\": \"helm-repo\"\n  #\"secrets\":\n  #  \"username\": \"admin\"\
+    \n  #  \"password\": \"ric\"\n  #\"helm-username-file\": \"./helm_repo_username\"\
+    \n  #\"helm-password-file\": \"./helm_repo_password\"\n  #\"retry\": 1\n\"xapp\"\
+    :\n  \"namespace\": \"ricxapp\"\n  \"tarDir\": \"/tmp\"\n  \"schema\": \"descriptors/schema.json\"\
+    \n  \"config\": \"config/config-file.json\"\n  \"tmpConfig\": \"/tmp/config-file.json\"\
+    \n\"db\":\n  \"sessionNamespace\": \"XMSession\"\n  \"host\": \"10.107.0.12:6379\"\
+    \n  \"prot\": \"tcp\"\n  \"maxIdle\": 80\n  \"maxActive\": 12000\n"
+  rtmgr.yaml: "http:\n  port: 12020\n"
+  routes.rtg: 'newrt|start
+
+    rte|1080|10.107.0.11:3801    # RIC_SCTP_CONNECTION_FAILURE
+
+    rte|1090|10.107.0.10:38000   # RIC_SCTP_CLEAR_ALL
+
+    rte|1100|10.107.0.11:3801    # E2_TERM_INIT
+
+    rte|1101|10.107.0.10:38000   # E2_TERM_KEEP_ALIVE_REQ
+
+    rte|1102|10.107.0.11:3801    # E2_TERM_KEEP_ALIVE_RESP
+
+    rte|12001|10.107.0.11:3801   # RIC_E2_SETUP_REQ
+
+    rte|12002|10.107.0.10:38000  # RIC_E2_SETUP_RESP
+
+    rte|12003|10.107.0.10:38000  # RIC_E2_SETUP_FAILURE
+
+    rte|12010|10.107.0.10:38000  # RIC_SUB_REQ
+
+    rte|12011|10.107.0.13:4560   # RIC_SUB_RESP
+
+    rte|12012|10.107.0.13:4560   # RIC_SUB_FAILURE
+
+    rte|12020|10.107.0.10:38000  # RIC_SUB_DEL_REQ
+
+    rte|12021|10.107.0.13:4560   # RIC_SUB_DEL_RESP
+
+    rte|12022|10.107.0.13:4560   # RIC_SUB_DEL_FAILURE
+
+    rte|12050|10.107.0.20:4562   # RIC_INDICATION
+
+    rte|12040|10.107.0.10:38000  # RIC_CONTROL_REQ
+
+    rte|12041|10.107.0.20:4560   # RIC_CONTROL_ACK
+
+    rte|12042|10.107.0.20:4560   # RIC_CONTROL_FAILURE
+
+    newrt|end
+
+    '
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-e2term
+  namespace: near-rt-ric
+spec:
+  clusterIP: 10.107.0.10
+  selector:
+    app: ric-e2term
+  ports:
+  - name: sctp
+    port: 36421
+    targetPort: 36421
+    protocol: SCTP
+    nodePort: 31422
+  - name: rmr
+    port: 38000
+    targetPort: 38000
+    protocol: TCP
+  type: NodePort
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-e2mgr
+  namespace: near-rt-ric
+spec:
+  clusterIP: 10.107.0.11
+  selector:
+    app: ric-e2mgr
+  ports:
+  - name: http
+    port: 3800
+    targetPort: 3800
+    protocol: TCP
+  - name: rmr
+    port: 3801
+    targetPort: 3801
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-dbaas
+  namespace: near-rt-ric
+spec:
+  clusterIP: 10.107.0.12
+  selector:
+    app: ric-dbaas
+  ports:
+  - name: redis
+    port: 6379
+    targetPort: 6379
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-submgr
+  namespace: near-rt-ric
+spec:
+  clusterIP: 10.107.0.13
+  selector:
+    app: ric-submgr
+  ports:
+  - name: api
+    port: 8088
+    targetPort: 8088
+    protocol: TCP
+  - name: rmr
+    port: 4560
+    targetPort: 4560
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-appmgr
+  namespace: near-rt-ric
+spec:
+  clusterIP: 10.107.0.14
+  selector:
+    app: ric-appmgr
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-rtmgr
+  namespace: near-rt-ric
+spec:
+  clusterIP: 10.107.0.15
+  selector:
+    app: ric-rtmgr
+  ports:
+  - name: http
+    port: 12020
+    targetPort: 12020
+    protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-e2term
+  namespace: near-rt-ric
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ric-e2term
+  template:
+    metadata:
+      labels:
+        app: ric-e2term
+    spec:
+      containers:
+      - name: e2term
+        image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2:6.0.4
+        imagePullPolicy: Never
+        env:
+        - name: SYSTEM_NAME
+          value: oran_sc_ric
+        - name: CONTAINER_NAME
+          value: ric_e2term
+        - name: HOST_NAME
+          value: ric_e2term_host
+        - name: POD_NAME
+          value: e2term_pod
+        - name: SERVICE_NAME
+          value: ric_e2term_service
+        - name: RMR_LOG_VLEVEL
+          value: '0'
+        - name: DBAAS_SERVICE_HOST
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_ADDR
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_PORT
+          value: '6379'
+        - name: DBAAS_PORT
+          value: '6379'
+        - name: DBAAS_IP
+          value: 10.107.0.12
+        - name: RIC_ID
+          value: 7b0000-000000/18
+        - name: RMR_SEED_RT
+          value: /tmp/e2-routes.rtg
+        - name: RMR_SRC_ID
+          value: 10.107.0.10
+        - name: E2TERM_IP
+          value: 10.107.0.10
+        - name: print
+          value: '1'
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        command:
+        - ./e2
+        - -p
+        - config
+        - -f
+        - config.conf
+        volumeMounts:
+        - name: config
+          mountPath: /opt/e2/config/config.conf
+          subPath: e2term.conf
+          readOnly: true
+        - name: config
+          mountPath: /tmp/e2-routes.rtg
+          subPath: routes.rtg
+          readOnly: true
+        - name: e2term-log
+          mountPath: /opt/e2/log
+      securityContext:
+        runAsUser: 11010
+        runAsGroup: 0
+        fsGroup: 11010
+      volumes:
+      - name: config
+        configMap:
+          name: ric-config
+      - name: e2term-log
+        emptyDir: {}
+  strategy:
+    type: Recreate
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-e2mgr
+  namespace: near-rt-ric
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ric-e2mgr
+  template:
+    metadata:
+      labels:
+        app: ric-e2mgr
+    spec:
+      containers:
+      - name: e2mgr
+        image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2mgr:6.0.4
+        imagePullPolicy: Never
+        env:
+        - name: SYSTEM_NAME
+          value: oran_sc_ric
+        - name: CONTAINER_NAME
+          value: ric_e2mgr
+        - name: HOST_NAME
+          value: ric_e2mgr_host
+        - name: POD_NAME
+          value: e2mgr_pod
+        - name: SERVICE_NAME
+          value: ric_e2mgr_service
+        - name: RMR_LOG_VLEVEL
+          value: '0'
+        - name: DBAAS_SERVICE_HOST
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_ADDR
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_PORT
+          value: '6379'
+        - name: DBAAS_PORT
+          value: '6379'
+        - name: DBAAS_IP
+          value: 10.107.0.12
+        - name: RIC_ID
+          value: 7b0000-000000/18
+        - name: RMR_SEED_RT
+          value: /opt/E2Manager/router.txt
+        - name: RMR_SRC_ID
+          value: 10.107.0.11
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        command:
+        - ./main
+        - -port=3800
+        - -f
+        - /opt/E2Manager/resources/configuration.yaml
+        volumeMounts:
+        - name: config
+          mountPath: /opt/E2Manager/resources/configuration.yaml
+          subPath: e2mgr.yaml
+          readOnly: true
+        - name: config
+          mountPath: /opt/E2Manager/router.txt
+          subPath: routes.rtg
+          readOnly: true
+      securityContext:
+        runAsUser: 11011
+        runAsGroup: 0
+      volumes:
+      - name: config
+        configMap:
+          name: ric-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-submgr
+  namespace: near-rt-ric
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ric-submgr
+  template:
+    metadata:
+      labels:
+        app: ric-submgr
+    spec:
+      containers:
+      - name: submgr
+        image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-submgr:0.10.1
+        imagePullPolicy: Never
+        env:
+        - name: SYSTEM_NAME
+          value: oran_sc_ric
+        - name: CONTAINER_NAME
+          value: ric_submgr
+        - name: HOST_NAME
+          value: ric_submgr_host
+        - name: POD_NAME
+          value: submgr_pod
+        - name: SERVICE_NAME
+          value: ric_submgr_service
+        - name: RMR_LOG_VLEVEL
+          value: '0'
+        - name: DBAAS_SERVICE_HOST
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_ADDR
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_PORT
+          value: '6379'
+        - name: DBAAS_PORT
+          value: '6379'
+        - name: DBAAS_IP
+          value: 10.107.0.12
+        - name: RIC_ID
+          value: 7b0000-000000/18
+        - name: RMR_SEED_RT
+          value: /opt/config/submgr-uta-rtg.rt
+        - name: RMR_SRC_ID
+          value: 10.107.0.13
+        - name: CFG_FILE
+          value: /opt/config/submgr-config.yaml
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        args:
+        - -f
+        - /opt/config/submgr-config.yaml
+        volumeMounts:
+        - name: config
+          mountPath: /opt/config/submgr-config.yaml
+          subPath: submgr.yaml
+          readOnly: true
+        - name: config
+          mountPath: /opt/config/submgr-uta-rtg.rt
+          subPath: routes.rtg
+          readOnly: true
+      securityContext:
+        runAsUser: 11013
+        runAsGroup: 0
+      volumes:
+      - name: config
+        configMap:
+          name: ric-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-dbaas
+  namespace: near-rt-ric
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ric-dbaas
+  template:
+    metadata:
+      labels:
+        app: ric-dbaas
+    spec:
+      containers:
+      - name: dbaas
+        image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-dbaas:0.6.4
+        imagePullPolicy: Never
+        env:
+        - name: SYSTEM_NAME
+          value: oran_sc_ric
+        - name: CONTAINER_NAME
+          value: ric_dbaas
+        - name: HOST_NAME
+          value: ric_dbaas_host
+        - name: POD_NAME
+          value: dbaas_pod
+        - name: SERVICE_NAME
+          value: ric_dbaas_service
+        - name: RMR_LOG_VLEVEL
+          value: '0'
+        - name: DBAAS_SERVICE_HOST
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_ADDR
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_PORT
+          value: '6379'
+        - name: DBAAS_PORT
+          value: '6379'
+        - name: DBAAS_IP
+          value: 10.107.0.12
+        - name: RIC_ID
+          value: 7b0000-000000/18
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        command:
+        - redis-server
+        - --loadmodule
+        - /usr/local/libexec/redismodule/libredismodule.so
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-appmgr
+  namespace: near-rt-ric
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ric-appmgr
+  template:
+    metadata:
+      labels:
+        app: ric-appmgr
+    spec:
+      containers:
+      - name: appmgr
+        image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-appmgr:0.5.7
+        imagePullPolicy: Never
+        env:
+        - name: SYSTEM_NAME
+          value: oran_sc_ric
+        - name: CONTAINER_NAME
+          value: ric_appmgr
+        - name: HOST_NAME
+          value: ric_appmgr_host
+        - name: POD_NAME
+          value: appmgr_pod
+        - name: SERVICE_NAME
+          value: ric_appmgr_service
+        - name: RMR_LOG_VLEVEL
+          value: '0'
+        - name: DBAAS_SERVICE_HOST
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_ADDR
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_PORT
+          value: '6379'
+        - name: DBAAS_PORT
+          value: '6379'
+        - name: DBAAS_IP
+          value: 10.107.0.12
+        - name: RIC_ID
+          value: 7b0000-000000/18
+        - name: RMR_SEED_RT
+          value: /opt/ric/config/router.txt
+        - name: RMR_SRC_ID
+          value: 10.107.0.14
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        volumeMounts:
+        - name: config
+          mountPath: /opt/ric/config/appmgr.yaml
+          subPath: appmgr.yaml
+          readOnly: true
+        - name: config
+          mountPath: /opt/ric/config/router.txt
+          subPath: routes.rtg
+          readOnly: true
+      securityContext:
+        runAsUser: 11014
+        runAsGroup: 0
+      volumes:
+      - name: config
+        configMap:
+          name: ric-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-rtmgr
+  namespace: near-rt-ric
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ric-rtmgr
+  template:
+    metadata:
+      labels:
+        app: ric-rtmgr
+    spec:
+      containers:
+      - name: rtmgr
+        image: rtmgr_sim:i-release
+        imagePullPolicy: Never
+        env:
+        - name: SYSTEM_NAME
+          value: oran_sc_ric
+        - name: CONTAINER_NAME
+          value: ric_rtmgr
+        - name: HOST_NAME
+          value: ric_rtmgr_host
+        - name: POD_NAME
+          value: rtmgr_pod
+        - name: SERVICE_NAME
+          value: ric_rtmgr_service
+        - name: RMR_LOG_VLEVEL
+          value: '0'
+        - name: DBAAS_SERVICE_HOST
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_ADDR
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_PORT
+          value: '6379'
+        - name: DBAAS_PORT
+          value: '6379'
+        - name: DBAAS_IP
+          value: 10.107.0.12
+        - name: RIC_ID
+          value: 7b0000-000000/18
+        - name: RMR_SEED_RT
+          value: /opt/config/uta-rtg.rt
+        - name: RMR_SRC_ID
+          value: 10.107.0.15
+        - name: CFGFILE
+          value: /cfg/rtmgr-config.yaml
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        command:
+        - /bin/sh
+        - -c
+        - exec ./main
+        volumeMounts:
+        - name: config
+          mountPath: /opt/rmsimulator/resources/configuration.yaml
+          subPath: rtmgr.yaml
+          readOnly: true
+        - name: config
+          mountPath: /opt/config/uta-rtg.rt
+          subPath: routes.rtg
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: ric-config

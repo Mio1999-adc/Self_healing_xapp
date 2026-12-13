@@ -1,0 +1,7 @@
+services:
+  e2term:
+    volumes:
+      - type: bind
+        source: ../configs/ric/routes-reference.rtg
+        target: /opt/e2/dockerRouter.txt
+        read_only: true

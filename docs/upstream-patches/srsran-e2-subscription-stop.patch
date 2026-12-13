@@ -1,0 +1,14 @@
+diff --git a/lib/e2/procedures/e2_indication_procedure.cpp b/lib/e2/procedures/e2_indication_procedure.cpp
+index 2891b99a90..b176fa7503 100644
+--- a/lib/e2/procedures/e2_indication_procedure.cpp
++++ b/lib/e2/procedures/e2_indication_procedure.cpp
+@@ -53,6 +53,9 @@ void e2_indication_procedure::operator()(coro_context<eager_async_task<void>>& c
+     if (!transaction_sink.timeout_expired()) {
+       logger.info("Subscription deleted");
+       running = false;
++      // The subscription and its report service may already be tearing down.
++      // Do not collect or send another indication after deletion.
++      break;
+     }
+     for (const auto& action : subscription.action_list) {
+       e2_indication_message e2_ind = {};

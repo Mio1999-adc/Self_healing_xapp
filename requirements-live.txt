@@ -1,0 +1,3 @@
+# Desktop-only live-management dependencies; see existing pinned Swarm requirements.
+-r requirements-swarm.txt
+-r platform/backend/requirements-management.txt

@@ -1,0 +1,23 @@
+services:
+  kpi-monitor:
+    build: ./kpi-monitor
+    image: self-healing-kpi-monitor:local
+    container_name: self-healing-kpi-monitor
+    environment:
+      RMR_SEED_RT: /app/routes.rtg
+      RMR_SRC_ID: 10.0.2.21
+      RMR_RTG_SVC: ""
+      XAPP_IP: 10.0.2.21
+      PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION: python
+      E2_NODE_ID: ${E2_NODE_ID:-gnbd_001_001_00019b_0}
+      RAN_FUNCTION_ID: ${RAN_FUNCTION_ID:-2}
+      KPM_METRICS: ${KPM_METRICS:-DRB.UEThpDl}
+    volumes:
+      - ../configs/ric/routes-reference.rtg:/app/routes.rtg:ro
+    networks:
+      ric:
+        ipv4_address: 10.0.2.21
+networks:
+  ric:
+    external: true
+    name: oran-sc-ric_ric_network

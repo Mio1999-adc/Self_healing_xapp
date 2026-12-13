@@ -1,0 +1,3 @@
+# Install only if missing and permitted by the research server administrator.
+# PyTorch/CUDA are intentionally not specified or installed here.
+pyarrow>=12

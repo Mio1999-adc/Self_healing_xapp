@@ -1,0 +1,160 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ric-routes
+  namespace: ric-xapps
+data:
+  routes.rtg: 'newrt|start
+
+    rte|1080|10.107.0.11:3801    # RIC_SCTP_CONNECTION_FAILURE
+
+    rte|1090|10.107.0.10:38000   # RIC_SCTP_CLEAR_ALL
+
+    rte|1100|10.107.0.11:3801    # E2_TERM_INIT
+
+    rte|1101|10.107.0.10:38000   # E2_TERM_KEEP_ALIVE_REQ
+
+    rte|1102|10.107.0.11:3801    # E2_TERM_KEEP_ALIVE_RESP
+
+    rte|12001|10.107.0.11:3801   # RIC_E2_SETUP_REQ
+
+    rte|12002|10.107.0.10:38000  # RIC_E2_SETUP_RESP
+
+    rte|12003|10.107.0.10:38000  # RIC_E2_SETUP_FAILURE
+
+    rte|12010|10.107.0.10:38000  # RIC_SUB_REQ
+
+    rte|12011|10.107.0.13:4560   # RIC_SUB_RESP
+
+    rte|12012|10.107.0.13:4560   # RIC_SUB_FAILURE
+
+    rte|12020|10.107.0.10:38000  # RIC_SUB_DEL_REQ
+
+    rte|12021|10.107.0.13:4560   # RIC_SUB_DEL_RESP
+
+    rte|12022|10.107.0.13:4560   # RIC_SUB_DEL_FAILURE
+
+    rte|12050|10.107.0.20:4562   # RIC_INDICATION
+
+    rte|12040|10.107.0.10:38000  # RIC_CONTROL_REQ
+
+    rte|12041|10.107.0.20:4560   # RIC_CONTROL_ACK
+
+    rte|12042|10.107.0.20:4560   # RIC_CONTROL_FAILURE
+
+    newrt|end
+
+    '
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ric-xapp
+  namespace: ric-xapps
+spec:
+  clusterIP: 10.107.0.20
+  selector:
+    app: ric-xapp
+  ports:
+  - name: rmr
+    port: 4562
+    targetPort: 4562
+    protocol: TCP
+  - name: callback
+    port: 8092
+    targetPort: 8092
+    protocol: TCP
+  - name: health
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  publishNotReadyAddresses: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ric-xapp
+  namespace: ric-xapps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ric-xapp
+  template:
+    metadata:
+      labels:
+        app: ric-xapp
+    spec:
+      containers:
+      - name: xapp
+        image: self-healing-kpi-monitor:corrective2
+        imagePullPolicy: Never
+        env:
+        - name: SYSTEM_NAME
+          value: oran_sc_ric
+        - name: CONTAINER_NAME
+          value: ric_xapp
+        - name: HOST_NAME
+          value: ric_xapp_host
+        - name: POD_NAME
+          value: xapp_pod
+        - name: SERVICE_NAME
+          value: ric_xapp_service
+        - name: RMR_LOG_VLEVEL
+          value: '0'
+        - name: DBAAS_SERVICE_HOST
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_ADDR
+          value: 10.107.0.12
+        - name: DBAAS_PORT_6379_TCP_PORT
+          value: '6379'
+        - name: DBAAS_PORT
+          value: '6379'
+        - name: DBAAS_IP
+          value: 10.107.0.12
+        - name: RIC_ID
+          value: 7b0000-000000/18
+        - name: RMR_SEED_RT
+          value: /app/routes.rtg
+        - name: RMR_SRC_ID
+          value: 10.107.0.20
+        - name: XAPP_IP
+          value: 10.107.0.20
+        - name: SUB_MGR_URI
+          value: http://10.107.0.13:8088/ric/v1
+        - name: E2_STATE_URL
+          value: http://10.107.0.11:3800/v1/nodeb/states
+        - name: RMR_RTG_SVC
+          value: ''
+        - name: PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION
+          value: python
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        volumeMounts:
+        - name: config
+          mountPath: /app/routes.rtg
+          subPath: routes.rtg
+          readOnly: true
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 20
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: config
+        configMap:
+          name: ric-routes
+  strategy:
+    type: Recreate

@@ -1,0 +1,1 @@
+{"profile":"server-gpu","execution":"offline-training","dataset_root":"data/graphs","output_root":"outputs/training","gpu_required":true,"training_authorized":false}

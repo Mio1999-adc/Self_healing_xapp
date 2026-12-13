@@ -1,0 +1,303 @@
+version: '3.8'
+services:
+  e2term:
+    image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2:6.0.4
+    environment:
+      SYSTEM_NAME: oran_sc_ric
+      CONTAINER_NAME: ric_e2term
+      HOST_NAME: ric_e2term_host
+      POD_NAME: e2term_pod
+      SERVICE_NAME: ric_e2term_service
+      RMR_LOG_VLEVEL: '0'
+      DBAAS_SERVICE_HOST: dbaas
+      DBAAS_PORT_6379_TCP_ADDR: dbaas
+      DBAAS_PORT_6379_TCP_PORT: '6379'
+      DBAAS_PORT: '6379'
+      DBAAS_IP: dbaas
+      RIC_ID: 7b0000-000000/18
+      RMR_SEED_RT: /tmp/e2-routes.rtg
+      RMR_SRC_ID: 192.168.0.27
+      E2TERM_IP: 192.168.0.27
+      print: '1'
+    networks:
+    - overlay
+    deploy:
+      replicas: 0
+      update_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+    command:
+    - ./e2
+    - -p
+    - config
+    - -f
+    - config.conf
+    volumes:
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/e2term.conf:/opt/e2/config/config.conf:ro
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/routes.rtg:/tmp/e2-routes.rtg:ro
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/runtime/e2term-log:/opt/e2/log
+    user: '1000:0'
+    ports:
+    - target: 36421
+      published: 36421
+      protocol: sctp
+      mode: host
+    - target: 38000
+      published: 38000
+      protocol: tcp
+      mode: host
+  e2mgr:
+    image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-e2mgr:6.0.4
+    environment:
+      SYSTEM_NAME: oran_sc_ric
+      CONTAINER_NAME: ric_e2mgr
+      HOST_NAME: ric_e2mgr_host
+      POD_NAME: e2mgr_pod
+      SERVICE_NAME: ric_e2mgr_service
+      RMR_LOG_VLEVEL: '0'
+      DBAAS_SERVICE_HOST: dbaas
+      DBAAS_PORT_6379_TCP_ADDR: dbaas
+      DBAAS_PORT_6379_TCP_PORT: '6379'
+      DBAAS_PORT: '6379'
+      DBAAS_IP: dbaas
+      RIC_ID: 7b0000-000000/18
+      RMR_SEED_RT: /opt/E2Manager/router.txt
+      RMR_SRC_ID: 192.168.0.27
+    networks:
+    - overlay
+    deploy:
+      replicas: 0
+      update_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+    command:
+    - ./main
+    - -port=3800
+    - -f
+    - /opt/E2Manager/resources/configuration.yaml
+    volumes:
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/e2mgr.yaml:/opt/E2Manager/resources/configuration.yaml:ro
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/routes.rtg:/opt/E2Manager/router.txt:ro
+    ports:
+    - target: 3800
+      published: 3800
+      protocol: tcp
+      mode: host
+    - target: 3801
+      published: 3801
+      protocol: tcp
+      mode: host
+  submgr:
+    image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-submgr:0.10.1
+    environment:
+      SYSTEM_NAME: oran_sc_ric
+      CONTAINER_NAME: ric_submgr
+      HOST_NAME: ric_submgr_host
+      POD_NAME: submgr_pod
+      SERVICE_NAME: ric_submgr_service
+      RMR_LOG_VLEVEL: '0'
+      DBAAS_SERVICE_HOST: dbaas
+      DBAAS_PORT_6379_TCP_ADDR: dbaas
+      DBAAS_PORT_6379_TCP_PORT: '6379'
+      DBAAS_PORT: '6379'
+      DBAAS_IP: dbaas
+      RIC_ID: 7b0000-000000/18
+      RMR_SEED_RT: /opt/config/submgr-uta-rtg.rt
+      RMR_SRC_ID: 192.168.0.27
+      CFG_FILE: /opt/config/submgr-config.yaml
+    networks:
+    - overlay
+    deploy:
+      replicas: 0
+      update_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+    command:
+    - ./submgr
+    - -f
+    - /opt/config/submgr-config.yaml
+    volumes:
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/submgr.yaml:/opt/config/submgr-config.yaml:ro
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/routes.rtg:/opt/config/submgr-uta-rtg.rt:ro
+    ports:
+    - target: 8088
+      published: 8088
+      protocol: tcp
+      mode: host
+    - target: 4560
+      published: 4560
+      protocol: tcp
+      mode: host
+  dbaas:
+    image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-dbaas:0.6.4
+    environment:
+      SYSTEM_NAME: oran_sc_ric
+      CONTAINER_NAME: ric_dbaas
+      HOST_NAME: ric_dbaas_host
+      POD_NAME: dbaas_pod
+      SERVICE_NAME: ric_dbaas_service
+      RMR_LOG_VLEVEL: '0'
+      DBAAS_SERVICE_HOST: dbaas
+      DBAAS_PORT_6379_TCP_ADDR: dbaas
+      DBAAS_PORT_6379_TCP_PORT: '6379'
+      DBAAS_PORT: '6379'
+      DBAAS_IP: dbaas
+      RIC_ID: 7b0000-000000/18
+    networks:
+    - overlay
+    deploy:
+      replicas: 1
+      update_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+    command:
+    - redis-server
+    - --loadmodule
+    - /usr/local/libexec/redismodule/libredismodule.so
+    - --appendonly
+    - 'yes'
+    - --dir
+    - /data
+    volumes:
+    - redis-data:/data
+  appmgr:
+    image: nexus3.o-ran-sc.org:10002/o-ran-sc/ric-plt-appmgr:0.5.7
+    environment:
+      SYSTEM_NAME: oran_sc_ric
+      CONTAINER_NAME: ric_appmgr
+      HOST_NAME: ric_appmgr_host
+      POD_NAME: appmgr_pod
+      SERVICE_NAME: ric_appmgr_service
+      RMR_LOG_VLEVEL: '0'
+      DBAAS_SERVICE_HOST: dbaas
+      DBAAS_PORT_6379_TCP_ADDR: dbaas
+      DBAAS_PORT_6379_TCP_PORT: '6379'
+      DBAAS_PORT: '6379'
+      DBAAS_IP: dbaas
+      RIC_ID: 7b0000-000000/18
+      RMR_SEED_RT: /opt/ric/config/router.txt
+      RMR_SRC_ID: 192.168.0.27
+    networks:
+    - overlay
+    deploy:
+      replicas: 0
+      update_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+    volumes:
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/appmgr.yaml:/opt/ric/config/appmgr.yaml:ro
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/routes.rtg:/opt/ric/config/router.txt:ro
+  rtmgr:
+    image: rtmgr_sim:i-release
+    environment:
+      SYSTEM_NAME: oran_sc_ric
+      CONTAINER_NAME: ric_rtmgr
+      HOST_NAME: ric_rtmgr_host
+      POD_NAME: rtmgr_pod
+      SERVICE_NAME: ric_rtmgr_service
+      RMR_LOG_VLEVEL: '0'
+      DBAAS_SERVICE_HOST: dbaas
+      DBAAS_PORT_6379_TCP_ADDR: dbaas
+      DBAAS_PORT_6379_TCP_PORT: '6379'
+      DBAAS_PORT: '6379'
+      DBAAS_IP: dbaas
+      RIC_ID: 7b0000-000000/18
+      RMR_SEED_RT: /opt/config/uta-rtg.rt
+      RMR_SRC_ID: 192.168.0.27
+      CFGFILE: /cfg/rtmgr-config.yaml
+    networks:
+    - overlay
+    deploy:
+      replicas: 0
+      update_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+    command:
+    - /bin/sh
+    - -c
+    - exec ./main
+    volumes:
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/rtmgr.yaml:/opt/rmsimulator/resources/configuration.yaml:ro
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/routes.rtg:/opt/config/uta-rtg.rt:ro
+    ports:
+    - target: 12020
+      published: 12020
+      protocol: tcp
+      mode: host
+  xapp:
+    image: self-healing-kpi-monitor:swarm-journal2
+    environment:
+      SYSTEM_NAME: oran_sc_ric
+      CONTAINER_NAME: ric_xapp
+      HOST_NAME: ric_xapp_host
+      POD_NAME: xapp_pod
+      SERVICE_NAME: ric_xapp_service
+      RMR_LOG_VLEVEL: '0'
+      DBAAS_SERVICE_HOST: dbaas
+      DBAAS_PORT_6379_TCP_ADDR: dbaas
+      DBAAS_PORT_6379_TCP_PORT: '6379'
+      DBAAS_PORT: '6379'
+      DBAAS_IP: dbaas
+      RIC_ID: 7b0000-000000/18
+      RMR_SEED_RT: /app/routes.rtg
+      RMR_SRC_ID: 192.168.0.27
+      XAPP_IP: 192.168.0.27
+      SUB_MGR_URI: http://192.168.0.27:8088/ric/v1
+      E2_STATE_URL: http://192.168.0.27:3800/v1/nodeb/states
+      RMR_RTG_SVC: ''
+      PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION: python
+      HEALTH_PORT: '18080'
+      SUBSCRIPTION_JOURNAL: /var/lib/kpi-monitor/subscription.json
+    networks:
+    - overlay
+    deploy:
+      replicas: 0
+      update_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+    volumes:
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/configs/routes.rtg:/app/routes.rtg:ro
+    - /home/hpclab-lananh/Self_healing_xApp/infrastructure/swarm/runtime/kpi-state:/var/lib/kpi-monitor
+    ports:
+    - target: 4562
+      published: 4562
+      protocol: tcp
+      mode: host
+    - target: 8092
+      published: 8092
+      protocol: tcp
+      mode: host
+    - target: 18080
+      published: 18080
+      protocol: tcp
+      mode: host
+networks:
+  host:
+    external: true
+    name: host
+  overlay:
+    external: true
+    name: ric-research-overlay
+volumes:
+  redis-data: {}
