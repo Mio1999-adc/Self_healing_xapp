@@ -9,6 +9,8 @@ def root_cause_metrics(records,ks=(1,3,5)):
     rank is reported separately only for present roots.
     """
     if not records:return {'support':0,'candidate_recall':None,'mrr':None,'mean_present_rank':None,'hits':{str(k):None for k in ks}}
+    records=[r for r in records if r.get('root') is not None and r.get('supervised',True)]
+    if not records:return {'support':0,'candidate_recall':None,'mrr':None,'mean_present_rank':None,'hits':{str(k):None for k in ks}}
     ranks=[]; sizes=[]
     for rec in records:
         ids=rec['candidates'];scores=rec['scores'];root=rec['root']
@@ -50,6 +52,7 @@ def anomaly_metrics(records, threshold=.5):
         concordant += gp*(negatives-prior_negative+0.5*gn)
         i=j
     return {'support':n,'excluded':excluded,'positives':positives,'negatives':negatives,
+            'accuracy':(tp+tn)/n if n else None,'specificity':tn/negatives if negatives else None,'false_negative_rate':fn/positives if positives else None,
             'precision':precision,'recall':recall,'f1':f1,
             'false_positive_rate':fp/negatives if negatives else None,
             'average_precision':ap if positives else None,
@@ -65,16 +68,20 @@ def classification_metrics(records, classes):
         if not r.get('supervised',True):excluded+=1;continue
         if r.get('label') not in order or r.get('prediction') not in order:raise ValueError('Unknown class')
         matrix[order[r['label']]][order[r['prediction']]]+=1
-    support=sum(map(sum,matrix)); per={}; weighted=0.;f1s=[];recalls=[]
+    support=sum(map(sum,matrix)); per={}; weighted=0.;f1s=[];recalls=[];precisions=[]
     for i,c in enumerate(classes):
         tp=matrix[i][i]; actual=sum(matrix[i]); predicted=sum(row[i] for row in matrix)
         p=tp/predicted if predicted else None;r=tp/actual if actual else None
         f=2*tp/(actual+predicted) if actual+predicted else None
         if actual: recalls.append(r);weighted+=actual*(f or 0.)
         if f is not None:f1s.append(f)
+        if p is not None:precisions.append(p)
         per[str(c)]={'support':actual,'precision':p,'recall':r,'f1':f}
     return {'support':support,'excluded':excluded,'accuracy':sum(matrix[i][i] for i in range(len(classes)))/support if support else None,
             'balanced_accuracy':sum(recalls)/len(recalls) if recalls else None,
+            'macro_precision':sum(precisions)/len(precisions) if precisions else None,'macro_recall':sum(recalls)/len(recalls) if recalls else None,
+            'micro_f1':sum(matrix[i][i] for i in range(len(classes)))/support if support else None,
+            'normalized_confusion_matrix':[[v/sum(row) if sum(row) else None for v in row] for row in matrix],
             'macro_f1':sum(f1s)/len(f1s) if f1s else None,'weighted_f1':weighted/support if support else None,
             'classes':list(classes),'confusion_matrix':matrix,'per_class':per}
 
