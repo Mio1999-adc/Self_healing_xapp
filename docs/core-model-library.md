@@ -1,5 +1,7 @@
 # Core offline diagnosis models
 
+The active research baseline selection is defined in [core-baselines.md](core-baselines.md). The additional models below are retained as legacy components for compatibility and ablations.
+
 Importing `research_ml` does not start training or require a running RIC.
 The models consume observations, never ground-truth labels as inputs. They are
 engineering implementations; synthetic tests do not establish scientific validity.

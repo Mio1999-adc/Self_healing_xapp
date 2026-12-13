@@ -16,7 +16,7 @@ RELATIONS=('dependency','communication','resource')
 class TemporalRelationalModel(nn.Module):
     def __init__(self, feature_dims, hidden_dim=32, num_failure_classes=6, graph_depth=2,
                  dropout=0.0, use_temporal=True, use_graph=True, use_edge_weights=True,
-                 disabled_relations=(), temporal_depth=1, window_length=None, residual=True, enabled_heads=('anomaly','failure','rca')):
+                 disabled_relations=(), temporal_depth=1, window_length=None, residual=True, enabled_heads=('anomaly','failure','rca'), relation_specific=True):
         super().__init__()
         if not feature_dims or any(t not in NODE_TYPES or not isinstance(d,int) or d<=0 for t,d in feature_dims.items()):raise ValueError('Invalid node feature dimensions')
         if hidden_dim<1 or graph_depth<0 or num_failure_classes<2:raise ValueError('Invalid model dimensions')
@@ -25,7 +25,7 @@ class TemporalRelationalModel(nn.Module):
         self.feature_dims=dict(feature_dims);self.hidden_dim=hidden_dim
         self.use_temporal=use_temporal;self.use_graph=use_graph;self.use_edge_weights=use_edge_weights
         if not enabled_heads or set(enabled_heads)-{'anomaly','failure','rca'}:raise ValueError('Invalid prediction heads')
-        self.enabled_heads=frozenset(enabled_heads)
+        self.enabled_heads=frozenset(enabled_heads);self.relation_specific=relation_specific
         self.disabled_relations=frozenset(disabled_relations);self.window_length=window_length;self.residual=residual
         self.encoders=nn.ModuleDict({t:nn.Linear(d*2+1,hidden_dim) for t,d in feature_dims.items()})
         self.temporal=nn.ModuleDict({t:nn.GRUCell(hidden_dim,hidden_dim) for t in feature_dims})
@@ -88,8 +88,9 @@ class TemporalRelationalModel(nn.Module):
                         if observed.shape!=(n,) or available.shape!=(n,) or not torch.isfinite(observed[available]).all() or (observed[available]<0).any():raise ValueError('Invalid edge weights')
                         weights=torch.where(available,observed,weights)
                     live=(ns['active'][s].bool() & nd['active'][d].bool());weights=weights*live.to(weights.dtype)
-                    msg=self.relation_layers[layer][rel](h[src][s])*weights[:,None]
-                    totals[rel][dst]=totals[rel][dst].index_add(0,d,msg);denoms[rel][dst]=denoms[rel][dst].index_add(0,d,weights[:,None])
+                    bucket=rel if self.relation_specific else RELATIONS[0]
+                    msg=self.relation_layers[layer][bucket](h[src][s])*weights[:,None]
+                    totals[bucket][dst]=totals[bucket][dst].index_add(0,d,msg);denoms[bucket][dst]=denoms[bucket][dst].index_add(0,d,weights[:,None])
                 h={t:self.norms[layer]((v if self.residual else torch.zeros_like(v))+self.dropout(F.relu(self.self_layers[layer](v)+sum(totals[r][t]/denoms[r][t].clamp_min(1e-12) for r in RELATIONS)))) for t,v in h.items()}
         out={}
         for t,rep in h.items():

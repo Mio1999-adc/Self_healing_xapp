@@ -1,13 +1,13 @@
 import tempfile,unittest
 from pathlib import Path
 import torch
-from research_ml import available_models,create_model
+from research_ml import available_legacy_models,create_model
 from research_ml.engine import training_step,save_checkpoint,load_checkpoint
 from test_temporal_relational import snapshot,labels
 
 class LibraryTests(unittest.TestCase):
  def test_all_neural_models(self):
-  for name in available_models():
+  for name in available_legacy_models():
    if name in ('threshold','xgboost'):continue
    with self.subTest(model=name):
     torch.manual_seed(3)
@@ -41,7 +41,7 @@ class LibraryTests(unittest.TestCase):
    p=Path(d)/'xgb.json';m.save(p);other=create_model('xgboost').load(p)
    self.assertTrue((m.predict(x)==other.predict(x)).all())
  def test_missing_types_and_empty_edges(self):
-  for name in available_models():
+  for name in available_legacy_models():
    if name in ('threshold','xgboost'):continue
    with self.subTest(model=name):
     cfg={'feature_dims':{'xapp':2,'container':1},'hidden_dim':4,'num_failure_classes':3}
@@ -74,7 +74,7 @@ class LibraryTests(unittest.TestCase):
   if not Path(str(base)+'.index.json').exists():self.skipTest('Preview not in clean checkout')
   store=SnapshotStore(str(base)+'.jsonl',str(base)+'.index.json',cache_size=1)
   seq=temporal_batch_from_pyg(temporal_batch([[store[0],store[1]],[store[10],store[11]]]))
-  for name in available_models():
+  for name in available_legacy_models():
    if name in ('threshold','xgboost'):continue
    with self.subTest(model=name):
     cfg={'feature_dims':{'xapp':6},'hidden_dim':4,'num_failure_classes':3}
@@ -83,7 +83,7 @@ class LibraryTests(unittest.TestCase):
     with torch.no_grad():out=m(seq)
     self.assertTrue(torch.isfinite(out['xapp']['anomaly_logits']).all())
  def test_independent_graphs(self):
-  for name in available_models():
+  for name in available_legacy_models():
    if name in ('threshold','xgboost'):continue
    with self.subTest(model=name):
     cfg={'feature_dims':{'xapp':2,'container':1},'hidden_dim':4,'num_failure_classes':3}

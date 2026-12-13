@@ -77,3 +77,16 @@ def classification_metrics(records, classes):
             'balanced_accuracy':sum(recalls)/len(recalls) if recalls else None,
             'macro_f1':sum(f1s)/len(f1s) if f1s else None,'weighted_f1':weighted/support if support else None,
             'classes':list(classes),'confusion_matrix':matrix,'per_class':per}
+
+
+def detection_delay(records):
+    """Case-level detection delays; missing detections remain explicit."""
+    delays=[];missing=0;unsupported=0
+    for record in records:
+        onset=record.get('onset');detected=record.get('detected')
+        if onset is None:unsupported+=1;continue
+        if not math.isfinite(float(onset)):raise ValueError('Invalid onset')
+        if detected is None:missing+=1;continue
+        if not math.isfinite(float(detected)) or detected<onset:raise ValueError('Detection precedes onset or is nonfinite')
+        delays.append(float(detected-onset))
+    return {'detected':len(delays),'missing':missing,'unsupported':unsupported,'mean_delay':sum(delays)/len(delays) if delays else None,'delays':delays}
