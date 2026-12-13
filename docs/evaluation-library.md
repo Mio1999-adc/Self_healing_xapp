@@ -62,3 +62,5 @@ full runtime overhead and dataset-characterization interfaces, all requested
 figures, or GPU utilization collection. The existing dataset inspection and
 model profiling modules remain available. Real GPU, live RIC and formal research
 measurements have not been performed for this implementation.
+
+For partial offline collection interfaces and source limitations, see [measurement-collection.md](measurement-collection.md).

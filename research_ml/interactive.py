@@ -46,20 +46,23 @@ def load_partition(root,tasks,split,kind='gnn',max_files=128,max_total_bytes=256
     return identity,selected
 
 
-def train_proposed(model,optimizer,train_batches,validation_batches,release,tasks,*,device='cpu',epochs=1,patience=5,seed=0):
+def train_proposed(model,optimizer,train_batches,validation_batches,release,tasks,*,device='cpu',epochs=1,patience=5,seed=0,collector=None):
     identity=validate_release(release,tasks)
     if epochs<1 or patience<1:raise ValueError('Positive epochs and patience required')
     device=device_for(device);torch.manual_seed(seed);random.seed(seed);criterion=MultiTaskLoss();best=None;state=None;optim_state=None;stale=0;history=[]
+    if collector: collector.event('run_start',device=str(device),seed=seed)
     for epoch in range(epochs):
         begin=time.perf_counter();tr=train_epoch(model,train_batches,optimizer,criterion,device)
         val=evaluate(model,validation_batches,criterion,device)
         if device.type=='cuda':torch.cuda.synchronize(device)
         record={'epoch':epoch+1,'train_loss':tr['mean_loss'],'validation_loss':val['mean_loss'],'seconds':time.perf_counter()-begin};history.append(record)
+        if collector: collector.epoch(**record,training_batches=tr['batches'],validation_batches=val['batches'],optimizer_steps=tr['batches'],loss_semantics='mean of batch means')
         if best is None or val['mean_loss']<best:
             best=val['mean_loss'];state=copy.deepcopy(model.state_dict());optim_state=copy.deepcopy(optimizer.state_dict());stale=0
         else:stale+=1
         if stale>=patience:break
     model.load_state_dict(state);optimizer.load_state_dict(optim_state)
+    if collector: collector.event('run_complete',epochs=len(history),best_validation_loss=best)
     return {'dataset':identity,'history':history,'best_validation_loss':best,'device':str(device),'seed':seed}
 
 
@@ -105,11 +108,12 @@ def export_cpu(checkpoint,output,release,tasks,artifacts):
     return {'path':str(output),'sha256':sha256(output),'dataset':identity}
 
 
-def train_sage(model,optimizer,train_batches,validation_batches,release,tasks,*,device='cpu',epochs=1,seed=0):
+def train_sage(model,optimizer,train_batches,validation_batches,release,tasks,*,device='cpu',epochs=1,seed=0,collector=None):
     """Train and select a Sage-inspired checkpoint using validation loss."""
     identity=validate_release(release,tasks);device=device_for(device);model.to(device);torch.manual_seed(seed)
     if epochs<1:raise ValueError('epochs must be positive')
     history=[];best=None;state=None;optim_state=None
+    if collector: collector.event('run_start',device=str(device),seed=seed)
     for epoch in range(epochs):
         begin=time.perf_counter();train=model.train_epoch(train_batches,optimizer,device=device);model.eval();loss=[]
         with torch.no_grad():
@@ -122,8 +126,10 @@ def train_sage(model,optimizer,train_batches,validation_batches,release,tasks,*,
         value=sum(loss)/len(loss)
         if device.type=='cuda':torch.cuda.synchronize(device)
         history.append({'epoch':epoch+1,'train_loss':train['loss'],'validation_loss':value,'seconds':time.perf_counter()-begin})
+        if collector: collector.epoch(**history[-1],training_batches=train['batches'],validation_batches=len(loss),optimizer_steps=train['batches'],loss_semantics='mean of batch means')
         if best is None or value<best:best=value;state=copy.deepcopy(model.state_dict());optim_state=copy.deepcopy(optimizer.state_dict())
     model.load_state_dict(state);optimizer.load_state_dict(optim_state)
+    if collector: collector.event('run_complete',epochs=len(history),best_validation_loss=best)
     return {'dataset':identity,'history':history,'best_validation_loss':best,'device':str(device),'seed':seed,
             'limitation':'Sage-inspired approximation; not verified against the original method'}
 
