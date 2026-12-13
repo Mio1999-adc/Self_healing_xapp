@@ -32,10 +32,29 @@ Transport the inventory through an approved channel. With an accessible mounted 
 
 Do not modify a frozen release when more episodes arrive. Create a new source inventory and release while preserving held-out groups. Graph preparation and the telemetry manager remain incomplete; do not use the preview as a train-ready release or initiate formal training.
 
-## Periodic dataset rsync
+## Retired periodic dataset rsync
 
-The user-level `dataset-sync.timer` runs `scripts/schedule-dataset-sync.py` about every six hours and after boot. It uses noninteractive SSH to the configured server and runs dataset rsync at reduced CPU and I/O priority, limited to 2 MiB/s. Only inventory-listed data is sent. The current task is the verified RCAEval inventory at `results/portable-research/rcaeval-inventory.json`; if a finalized, accepted RIC-Fault inventory is later created at `datasets/ric-fault/accepted-inventory.json`, it is also eligible. Merely collecting or writing an episode does not create or accept that inventory.
+The following describes the former workflow; the timer is now disabled. The user-level `dataset-sync.timer` formerly ran `scripts/schedule-dataset-sync.py` about every six hours and after boot. It used noninteractive SSH to the configured server and runs dataset rsync at reduced CPU and I/O priority, limited to 2 MiB/s. Only inventory-listed data is sent. The former task was the verified RCAEval inventory at `results/portable-research/rcaeval-inventory.json`; if a finalized, accepted RIC-Fault inventory is later created at `datasets/ric-fault/accepted-inventory.json`, it is also eligible. Merely collecting or writing an episode does not create or accept that inventory.
 
 Before transfer the scheduler requires at least 3 GiB desktop available memory, at least 5 GiB desktop free disk, low memory and I/O pressure, a sustained 65-second safety check, and enough server home space to retain the larger of 5% or 20 GiB after allowing for the full dataset. During transfer it checks desktop pressure and swap activity, checks server disk periodically, stops after one hour, and prevents overlapping runs. Rsync does not delete or overwrite existing destination files. After transfer the scheduler checks all destination SHA-256 digests against the transferred inventory. These limits reduce resource risk; they cannot guarantee future workloads will never cause pressure.
 
 Check progress with `systemctl --user list-timers --all dataset-sync.timer`, `systemctl --user status dataset-sync.service`, and `cat .runtime/dataset-sync/status.json`. Stop recurring runs with `systemctl --user disable --now dataset-sync.timer`. The user service runs without an interactive login because lingering was enabled for this desktop account.
+
+## Raw release transition (in progress)
+
+The project-specific `dataset-sync.timer` is retired; existing source and logs
+are retained. Do not re-enable it as part of the research workflow. The intended
+replacement is GitHub Release assets downloaded from JupyterLab. Raw releases
+are not accepted training datasets. RIC-Fault data must only be published to an
+explicitly authorized private repository, after episode acceptance and review.
+
+`research_portable.release_archives` packages a validated source inventory into
+independent tar.gz shards and verifies members and checksums. It currently
+supports gzip only. `research_portable.github_release` provides bounded asset
+download and resume using GitHub's API, without saving a token.
+`notebooks/dataset_download.ipynb` is an initial client; it has not yet been
+validated against an actual published release or on the research server.
+Review/authenticate the release manifest independently, and evaluate filesystem
+space and institutional quotas before importing. The extractor retains archives,
+refuses conflicts and checks every member. A completed release publication,
+release download test and full end-to-end workflow remain outstanding.
