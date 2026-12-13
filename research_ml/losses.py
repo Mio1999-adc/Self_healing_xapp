@@ -3,7 +3,7 @@ import torch
 import torch.nn.functional as F
 
 
-def multitask_loss(outputs,labels,weights=(1.0,1.0,1.0),failure_class_weights=None):
+def multitask_loss(outputs,labels,weights=(1.0,1.0,1.0),failure_class_weights=None, rca_graph_status=None):
     if len(weights)!=3 or any(w<0 for w in weights):raise ValueError('Three nonnegative task weights required')
     if not outputs:raise ValueError('No model outputs')
     reference=next(iter(outputs.values()))['anomaly_logits'];zero=reference.sum()*0
@@ -34,8 +34,22 @@ def multitask_loss(outputs,labels,weights=(1.0,1.0,1.0),failure_class_weights=No
                 root_labels.setdefault(graph,[]).append((target&mask)[selected])
     la=F.binary_cross_entropy_with_logits(torch.cat([x for x,_ in anomaly]),torch.cat([y for _,y in anomaly])) if anomaly else zero
     lf=F.cross_entropy(torch.cat([x for x,_ in failure]),torch.cat([y for _,y in failure]),weight=failure_class_weights) if failure else zero
+    # Explicit graph status disambiguates healthy, unsupervised and root-labeled
+    # samples. Legacy callers can omit this map; zero roots then remain unknown.
+    statuses = rca_graph_status or {}
+    graphs = {int(g) for out in outputs.values() for g in out['batch'].unique().tolist()}
+    if set(statuses) - graphs: raise ValueError('RCA status references unknown graph')
+    if any(v not in ('root', 'normal', 'unsupervised') for v in statuses.values()): raise ValueError('Invalid RCA graph status')
+    for graph, status in statuses.items():
+        targets = root_labels.get(graph, [])
+        count = sum(int(t.sum()) for t in targets)
+        if status == 'root' and (graph not in root_logits or count != 1):
+            raise ValueError('Supervised graph must have exactly one eligible root')
+        if status in ('normal', 'unsupervised') and count:
+            raise ValueError('Root annotation conflicts with RCA graph status')
     losses=[]
     for graph,chunks in root_logits.items():
+        if statuses.get(graph) in ('normal', 'unsupervised'):continue
         if graph not in root_labels:continue
         target=torch.cat(root_labels[graph]); logits=torch.cat(chunks)
         if len(target)!=len(logits):raise ValueError('RCA labels must be supplied for each candidate node type')

@@ -9,7 +9,7 @@ from .readiness import validate_release
 
 def training_step(model,optimizer,snapshots,labels,weights=(1.,1.,1.),clip_norm=1.):
     model.train();optimizer.zero_grad(set_to_none=True)
-    result=multitask_loss(model(snapshots),labels,weights)
+    result=multitask_loss(model(snapshots),labels,weights,rca_graph_status=labels.get('__rca_graph_status__'))
     if not (result['anomaly_supported'] or result['failure_supported'] or result['rca_graphs']):
         raise ValueError('No supervised task is available in this batch')
     if not torch.isfinite(result['loss']):raise ValueError('Nonfinite loss')
@@ -21,18 +21,60 @@ def training_step(model,optimizer,snapshots,labels,weights=(1.,1.,1.),clip_norm=
     return {k:(float(v.detach()) if isinstance(v,torch.Tensor) else v) for k,v in result.items()}
 
 
-def fit(model,optimizer,training_batches,release_dir,tasks,epochs=1,weights=(1.,1.,1.)):
-    """Training is gated on explicit accepted release evidence; no implicit execution."""
+def evaluate(model, batches, weights=(1., 1., 1.)):
+    """Compute a validation loss without optimizer updates; reject empty data."""
+    was_training = model.training
+    model.eval()
+    total = 0.; count = 0
+    try:
+        with torch.no_grad():
+            for snapshots, labels in batches:
+                result = multitask_loss(model(snapshots), labels, weights, rca_graph_status=labels.get('__rca_graph_status__'))
+                if not (result['anomaly_supported'] or result['failure_supported'] or result['rca_graphs']):
+                    raise ValueError('No supervised task is available in validation batch')
+                if not torch.isfinite(result['loss']): raise ValueError('Nonfinite validation loss')
+                total += float(result['loss']); count += 1
+    finally:
+        model.train(was_training)
+    if not count: raise ValueError('Empty or exhausted validation batches')
+    return {'mean_loss': total / count, 'batches': count}
+
+
+def fit(model,optimizer,training_batches,release_dir,tasks,epochs=1,weights=(1.,1.,1.),
+        validation_batches=None,patience=None,min_delta=0.):
+    """Train on an accepted release, selecting epochs only by validation loss.
+
+    Batch inputs must be re-iterable (e.g. a DataLoader) or a zero-argument
+    factory; an exhausted iterator fails explicitly instead of silently training.
+    """
+    import copy
     identity=validate_release(release_dir,tasks)
     if not isinstance(epochs,int) or epochs<1:raise ValueError('epochs must be positive')
-    history=[]
+    if patience is not None and (not isinstance(patience,int) or patience<1 or validation_batches is None):
+        raise ValueError('Positive patience requires validation batches')
+    if min_delta < 0: raise ValueError('min_delta must be nonnegative')
+    history=[]; best=None; best_state=None; best_optimizer=None; stale=0
+    def batches(source): return source() if callable(source) else iter(source)
     for epoch in range(epochs):
         count=0;total=0.
-        for snapshots,labels in training_batches:
+        for snapshots,labels in batches(training_batches):
             result=training_step(model,optimizer,snapshots,labels,weights);total+=result['loss'];count+=1
         if not count:raise ValueError('Empty or exhausted training batches')
-        history.append({'epoch':epoch+1,'mean_loss':total/count,'batches':count})
-    return {'dataset':identity,'history':history}
+        record={'epoch':epoch+1,'mean_loss':total/count,'batches':count}
+        if validation_batches is not None:
+            validation=evaluate(model,batches(validation_batches),weights)
+            record['validation_loss']=validation['mean_loss']
+            if best is None or validation['mean_loss'] < best-min_delta:
+                best=validation['mean_loss'];stale=0
+                best_state=copy.deepcopy(model.state_dict());best_optimizer=copy.deepcopy(optimizer.state_dict())
+                record['best']=True
+            else: stale+=1;record['best']=False
+        history.append(record)
+        if patience is not None and stale>=patience: break
+    if best_state is not None:
+        model.load_state_dict(best_state);optimizer.load_state_dict(best_optimizer)
+    return {'dataset':identity,'history':history,'best_validation_loss':best,
+            'early_stopped':len(history)<epochs}
 
 
 def save_checkpoint(path,model,optimizer,metadata):
