@@ -56,3 +56,6 @@ id_ed25519*
 /self-healing-xapps/kpi-monitor/lib/asn1/e2sm-kpm-v4.00.asn
 /self-healing-xapps/kpi-monitor/lib/asn1/e2sm-rc-v5.00.asn
 /self-healing-xapps/kpi-monitor/lib/asn1/e2sm-v5.00.asn
+
+# Local interactive research outputs
+/outputs/
