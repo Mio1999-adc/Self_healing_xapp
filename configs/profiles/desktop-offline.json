@@ -1,1 +1,16 @@
-{"profile":"desktop-offline","execution":"offline","dataset_root":"datasets/raw","output_root":"results/offline","gpu_required":false}
+{
+  "profile": "desktop-offline",
+  "execution": "offline",
+  "dataset_root": "datasets/raw",
+  "output_root": "results/offline",
+  "gpu_required": false,
+  "torch_threads": 1,
+  "dataloader_workers": 0,
+  "batch_size": 1,
+  "hidden_dimension": 8,
+  "graph_cache_snapshots": 8,
+  "max_cases": 1,
+  "minimum_available_memory_gib": 3,
+  "minimum_free_disk_gib": 5,
+  "require_sustained_safe_observation": true
+}

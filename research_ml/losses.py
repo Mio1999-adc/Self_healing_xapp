@@ -1,0 +1,48 @@
+"""Masked anomaly, failure and per-graph root-cause objectives."""
+import torch
+import torch.nn.functional as F
+
+
+def multitask_loss(outputs,labels,weights=(1.0,1.0,1.0),failure_class_weights=None):
+    if len(weights)!=3 or any(w<0 for w in weights):raise ValueError('Three nonnegative task weights required')
+    if not outputs:raise ValueError('No model outputs')
+    reference=next(iter(outputs.values()))['anomaly_logits'];zero=reference.sum()*0
+    anomaly=[];failure=[];root_logits={};root_labels={}
+    for t,out in outputs.items():
+        lab=labels.get(t,{})
+        if 'anomaly_mask' in lab:
+            mask=lab['anomaly_mask'].bool(); targets=lab['anomaly'].float()
+            if mask.shape!=out['anomaly_logits'].shape or targets.shape!=mask.shape:raise ValueError('Invalid anomaly supervision')
+            if mask.any():
+                if not ((targets[mask]==0)|(targets[mask]==1)).all():raise ValueError('Invalid anomaly label')
+                anomaly.append((out['anomaly_logits'][mask],targets[mask]))
+        if 'failure_mask' in lab:
+            mask=lab['failure_mask'].bool(); targets=lab['failure'].long()
+            if mask.shape!=out['anomaly_logits'].shape or targets.shape!=mask.shape:raise ValueError('Invalid failure supervision')
+            if mask.any():
+                if (targets[mask]<0).any() or (targets[mask]>=out['failure_logits'].shape[1]).any():raise ValueError('Invalid failure class')
+                failure.append((out['failure_logits'][mask],targets[mask]))
+        candidates=out['candidate_mask'].bool()
+        for graph in out['batch'].unique().tolist():
+            selected=(out['batch']==graph)&candidates
+            if selected.any():root_logits.setdefault(graph,[]).append(out['rca_logits'][selected])
+            if 'rca_target' in lab:
+                target=lab['rca_target'].bool()
+                if target.shape!=candidates.shape:raise ValueError('Invalid RCA target shape')
+                mask=lab.get('rca_supervision_mask',torch.ones_like(target)).bool()
+                if ((out['batch']==graph)&target&mask&~candidates).any():raise ValueError('Supervised root absent from candidates')
+                root_labels.setdefault(graph,[]).append((target&mask)[selected])
+    la=F.binary_cross_entropy_with_logits(torch.cat([x for x,_ in anomaly]),torch.cat([y for _,y in anomaly])) if anomaly else zero
+    lf=F.cross_entropy(torch.cat([x for x,_ in failure]),torch.cat([y for _,y in failure]),weight=failure_class_weights) if failure else zero
+    losses=[]
+    for graph,chunks in root_logits.items():
+        if graph not in root_labels:continue
+        target=torch.cat(root_labels[graph]); logits=torch.cat(chunks)
+        if len(target)!=len(logits):raise ValueError('RCA labels must be supplied for each candidate node type')
+        count=int(target.sum())
+        if count==0:continue
+        if count!=1:raise ValueError('Exactly one supervised root per graph required')
+        losses.append(F.cross_entropy(logits[None,:],target.long().argmax()[None]))
+    lr=torch.stack(losses).mean() if losses else zero
+    return {'loss':weights[0]*la+weights[1]*lf+weights[2]*lr,'anomaly_loss':la,'failure_loss':lf,'rca_loss':lr,
+            'anomaly_supported':bool(anomaly),'failure_supported':bool(failure),'rca_graphs':len(losses)}

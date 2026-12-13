@@ -1,0 +1,12 @@
+[Unit]
+Description=Resource-guarded research dataset synchronization
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/Self_healing_xApp/scripts/schedule-dataset-sync.py
+WorkingDirectory=%h/Self_healing_xApp
+EnvironmentFile=%h/Self_healing_xApp/.runtime/dataset-sync.env
+TimeoutStartSec=75min
+NoNewPrivileges=true
+Nice=10

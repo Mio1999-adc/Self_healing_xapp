@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodically synchronize accepted research datasets
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=5min
+Persistent=true
+Unit=dataset-sync.service
+
+[Install]
+WantedBy=timers.target
