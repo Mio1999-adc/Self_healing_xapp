@@ -61,3 +61,24 @@ class RCAEvalAdapter:
             for row in batch.to_pylist():
                 yield {'dataset_id':'RCAEval', 'case_id':case, 'original_record':f'{case}/traces.parquet',
                        'trace':row, 'note':'Raw span; no communication edge inferred without parent-span correlation.'}
+
+    def logs(self, case):
+        """Yield source log rows unchanged, in bounded Parquet batches."""
+        import pyarrow.parquet as pq
+        metadata=self.metadata(case)
+        if not metadata.get('has_logs'):raise ValueError('Source has no logs for this case')
+        for batch in pq.ParquetFile(self.root / case / 'logs.parquet').iter_batches(batch_size=self.batch_size):
+            for row in batch.to_pylist():
+                yield {'dataset_id':'RCAEval','case_id':case,'original_record':f'{case}/logs.parquet','log':row}
+
+    def annotations(self, case):
+        """Case-level annotations, separate from predictive observations."""
+        meta=self.metadata(case)
+        return {'case_id':case,'original_fault':meta.get('fault'),'root_cause_service':meta.get('root_cause_service'),
+                'fault_onset':meta.get('inject_time'),'node_anomaly_supervised':False,
+                'pre_fault_normal_supervised':False,'source':'official case metadata'}
+
+    def predictive_metrics(self,case):
+        """Remove case annotations from model-eligible raw observations."""
+        for record in self.metrics(case):
+            yield {k:v for k,v in record.items() if k not in ('original_fault','root_cause_service','fault_onset')}

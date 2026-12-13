@@ -27,3 +27,45 @@ def transform(value, feature, stats):
     result=(value-stats[feature]['mean'])/stats[feature]['scale']
     if not math.isfinite(result):raise ValueError('nonfinite transformed value')
     return {'value':result,'available':True}
+
+
+def fit_robust_training(records, training_ids, *, log_features=(), max_values=100000):
+    """Fit medians and IQRs to bounded, nonduplicated training observations.
+
+    This in-memory implementation rejects larger inputs instead of silently
+    sampling; callers may split or use an external streaming quantile tool.
+    """
+    import statistics
+    allowed=set(training_ids);logs=set(log_features);groups={};count=0
+    if not allowed or max_values<1:raise ValueError('Training identities and positive bound required')
+    for item in records:
+        if item.get('episode_id') not in allowed:raise ValueError('Normalization received non-training observation')
+        feature=item.get('feature');value=item.get('value')
+        if not isinstance(feature,str) or not feature:raise ValueError('Feature name required')
+        if value is None:continue
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):raise ValueError('Invalid numeric value')
+        if feature in logs:
+            if value<0:raise ValueError('log1p requires nonnegative values')
+            value=math.log1p(value)
+        count+=1
+        if count>max_values:raise ValueError('Robust normalization bound exceeded')
+        groups.setdefault(feature,[]).append(float(value))
+    def percentile(values,p):
+        x=sorted(values);pos=(len(x)-1)*p;lo=int(pos);hi=min(lo+1,len(x)-1)
+        return x[lo]+(x[hi]-x[lo])*(pos-lo)
+    stats={}
+    for name,vals in groups.items():
+        q1,q3=percentile(vals,.25),percentile(vals,.75);scale=q3-q1
+        stats[name]={'count':len(vals),'center':statistics.median(vals),'scale':scale or 1.,'constant':max(vals)==min(vals),'zero_iqr':scale==0,'log1p':name in logs}
+    return {'schema_version':'robust-normalization-v1','training_ids':sorted(allowed),'features':stats}
+
+
+def transform_robust(value,feature,artifact):
+    if value is None:return {'value':0.,'available':False}
+    if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):raise ValueError('Invalid numeric value')
+    if artifact.get('schema_version')!='robust-normalization-v1' or feature not in artifact['features']:raise ValueError('Missing training transformation')
+    spec=artifact['features'][feature]
+    if spec['log1p']:
+        if value<0:raise ValueError('log1p requires nonnegative values')
+        value=math.log1p(value)
+    return {'value':(value-spec['center'])/spec['scale'],'available':True}
