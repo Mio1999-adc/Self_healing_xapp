@@ -51,7 +51,7 @@ def validate_inventory(inventory):
     return inventory
 
 
-def rcaeval_inventory(root, manifests, cases):
+def rcaeval_inventory(root, manifests, cases, resource_guard=None):
     """Check original official file hashes before adding source SHA-256 entries."""
     from research_portable.dataset_export import _verify
     from research_portable.acquisition import INDEX_SHA256,INDEX_SIZE
@@ -61,6 +61,7 @@ def rcaeval_inventory(root, manifests, cases):
     index=safe_file(root,'cases.parquet'); _verify(index,{'size_bytes':INDEX_SIZE,'integrity_algorithm':'sha256','official_digest':INDEX_SHA256})
     items.append({'path':'cases.parquet','size':INDEX_SIZE,'sha256':INDEX_SHA256,'source_id':'official-index','acceptance':'ACCEPTED'})
     for case in sorted(cases):
+        if resource_guard: resource_guard()
         if not CASE.fullmatch(case): raise ValueError('Invalid case identity')
         m=json.loads((manifests/(case+'.json')).read_text())
         if m.get('case')!=case or m.get('revision')!=REVISION: raise ValueError('Case provenance mismatch')
@@ -68,6 +69,7 @@ def rcaeval_inventory(root, manifests, cases):
         if len(set(names))!=len(names) or not {case+'/'+x for x in ('metrics.parquet','logs.parquet','traces.parquet','inject_time.txt')}<=set(names):
             raise ValueError('Case manifest is incomplete or contains duplicates: '+case)
         for record in records:
+            if resource_guard: resource_guard()
             name=relative_name(record['source_path'])
             if not name.startswith(case+'/') or '/' in name[len(case)+1:]: raise ValueError('Invalid case path')
             p=safe_file(root,name); _verify(p,record)

@@ -44,7 +44,7 @@ def _prefix_check(source,part,size):
     if h1.digest()!=h2.digest(): raise ValueError('Partial file conflicts with source')
 
 
-def synchronize(inventory,source,destination,history_path=None,retries=2,minimum_free_bytes=2*1024**3):
+def synchronize(inventory,source,destination,history_path=None,retries=2,minimum_free_bytes=2*1024**3,resource_guard=None):
     validate_inventory(inventory)
     if not isinstance(retries,int) or not 0<=retries<=3: raise ValueError('Invalid retry count')
     source=Path(source).resolve(); destination=Path(destination).resolve(); destination.mkdir(parents=True,exist_ok=True)
@@ -59,6 +59,7 @@ def synchronize(inventory,source,destination,history_path=None,retries=2,minimum
     try:
         for item in inventory['files']:
             if item['path'] not in current['missing']: continue
+            if resource_guard: resource_guard()
             src=safe_file(source,item['path'])
             if src.stat().st_size!=item['size'] or sha256(src)!=item['sha256']: raise ValueError('Source checksum mismatch: '+item['path'])
             part=partial_dir/(hashlib.sha256((inventory['inventory_sha256']+'\0'+item['path']).encode()).hexdigest()+'.part')
